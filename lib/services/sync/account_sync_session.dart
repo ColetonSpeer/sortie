@@ -184,6 +184,11 @@ class AccountSyncSession {
     final completer = Completer<T>();
     _cmdChain = _cmdChain.then((_) async {
       try {
+        // Queued behind a command that outlived its connection: fail now
+        // rather than wait out a response timeout on the dead socket.
+        if (!identical(gw, _cmd) && !gw.isConnected) {
+          throw const ImapGatewayException('not connected', isConnectionLost: true);
+        }
         completer.complete(await fn(gw));
       } catch (e, s) {
         completer.completeError(e, s);
@@ -279,6 +284,10 @@ class AccountSyncSession {
 
   Future<void> _cleanup(ImapGateway? a, ImapGateway? b) async {
     _cmd = null;
+    // Commands still queued on the old connection must not hold up the next
+    // one. After a wake from sleep each of them took a 90 s response timeout
+    // in turn, so the fresh connection sat idle for minutes with no mail.
+    _cmdChain = Future.value();
     for (final gw in [a, b]) {
       if (gw == null) continue;
       try {
