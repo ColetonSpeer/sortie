@@ -197,6 +197,28 @@ class AccountSyncSession {
     return completer.future;
   }
 
+  /// [withCommand] for work the user is waiting on (opening a message, an
+  /// attachment): when the connection is down or drops under the command,
+  /// waits up to [patience] for the session to reconnect and tries again,
+  /// so mail opened in the first seconds after a wake from sleep still loads.
+  Future<T> withCommandPatient<T>(Future<T> Function(ImapGateway gw) fn, {Duration patience = const Duration(seconds: 30)}) async {
+    final watch = Stopwatch()..start();
+    while (true) {
+      try {
+        return await withCommand(fn);
+      } on ImapGatewayException catch (e) {
+        if (!e.isConnectionLost || _stopped) rethrow;
+        // Cut a reconnect backoff short once: someone is waiting.
+        _poke();
+        while (!(_cmd?.isConnected ?? false)) {
+          if (_stopped || watch.elapsed >= patience) rethrow;
+          await Future<void>.delayed(const Duration(milliseconds: 500));
+        }
+        if (watch.elapsed >= patience) rethrow;
+      }
+    }
+  }
+
   void _poke() {
     if (!_wake.isCompleted) _wake.complete();
   }

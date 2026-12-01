@@ -181,6 +181,24 @@ void main() {
     await eventually(() async => (await t.messages.knownUids(testAccountId, 'INBOX')).length == 1);
   });
 
+  test('a message opened while the connection is down loads once it is back', () async {
+    final h = makeHeader(subject: 'after wake');
+    server.deliver('INBOX', h, body: const MessageBody(text: 'body text'));
+    await engine.startAccount(testAccountId);
+    await eventually(() async => (await t.messages.knownUids(testAccountId, 'INBOX')).length == 1);
+    final uid = (await t.messages.knownUids(testAccountId, 'INBOX')).single;
+
+    server.refuseConnections = true;
+    server.commandsUntilDisconnect = 1;
+    server.deliver('INBOX', makeHeader());
+    await eventually(() async => (await engine.watchStatus(testAccountId).first).state == AccountSyncState.backoff, timeout: const Duration(seconds: 10));
+
+    final body = engine.body(testAccountId, 'INBOX', uid);
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    server.refuseConnections = false;
+    expect((await body.timeout(const Duration(seconds: 10))).text, 'body text');
+  });
+
   test('degrades to single-connection polling when the second login fails', () async {
     var logins = 0;
     engine = SyncEngine(

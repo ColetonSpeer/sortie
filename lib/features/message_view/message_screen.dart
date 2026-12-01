@@ -276,7 +276,17 @@ class _MessageScreenState extends ConsumerState<MessageScreen> with WidgetsBindi
                         FutureBuilder<MessageBody>(
                           future: _body,
                           builder: (context, snap) {
-                            if (snap.hasError) return Text('Could not load body: ${snap.error}');
+                            if (snap.hasError) {
+                              return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('Could not load body: ${snap.error}'),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  icon: const Icon(Icons.refresh),
+                                  label: const Text('Try again'),
+                                  onPressed: () => setState(() => _body = loadBodyWithCalendar(ref.read(mailSyncServiceProvider), h)),
+                                ),
+                              ]);
+                            }
                             if (!snap.hasData) return const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()));
                             final body = snap.data!;
                             final invitation = body.calendar == null ? null : MeetingInvitation.parse(body.calendar!);

@@ -350,7 +350,7 @@ class SyncEngine implements MailSyncService {
       final cached = await messages.cachedBody(accountId, h.messageIdHash);
       if (cached != null) return cached;
     }
-    final body = await _session(accountId).withCommand((gw) async {
+    final body = await _session(accountId).withCommandPatient((gw) async {
       if (gw.selectedPath != folderPath) await gw.select(folderPath);
       return gw.fetchBody(uid);
     });
@@ -365,13 +365,13 @@ class SyncEngine implements MailSyncService {
   }
 
   @override
-  Future<List<int>> attachment(String accountId, String folderPath, int uid, String partId) => _session(accountId).withCommand((gw) async {
+  Future<List<int>> attachment(String accountId, String folderPath, int uid, String partId) => _session(accountId).withCommandPatient((gw) async {
         if (gw.selectedPath != folderPath) await gw.select(folderPath);
         return gw.fetchAttachment(uid, partId);
       });
 
   @override
-  Future<List<int>> rawMessage(String accountId, String folderPath, int uid) => _session(accountId).withCommand((gw) async {
+  Future<List<int>> rawMessage(String accountId, String folderPath, int uid) => _session(accountId).withCommandPatient((gw) async {
         if (gw.selectedPath != folderPath) await gw.select(folderPath);
         return gw.fetchRaw(uid);
       });
