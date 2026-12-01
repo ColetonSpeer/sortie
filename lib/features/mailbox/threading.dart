@@ -202,9 +202,12 @@ List<MessageThread> buildThreads(List<MessageHeader> msgs, {Set<String> ownAddre
         break;
       }
     }
+    // Point at this message, not the first one ever seen for the
+    // participant: after a quiet spell longer than the window the subject
+    // starts a new conversation, and later mail must join that one rather
+    // than the stale one from months ago.
     for (final p in shared) {
-      final prev = index[p];
-      index[p] = (prev?.$1 ?? me, h.date);
+      index[p] = (me, h.date);
     }
   }
 

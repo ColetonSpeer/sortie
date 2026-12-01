@@ -163,6 +163,19 @@ void main() {
     expect(uids(threads.single), [1, 2, 3, 4, 5]);
   });
 
+  test('after a long quiet spell, header-less updates join the recent conversation, not the old one', () {
+    const me = 'me@example.test';
+    const desk = 'support@desk.test';
+    const subj = 'RE: Ticket Update [ID:0315757]';
+    const day = 24 * 60;
+    final old = h(1, subject: subj, from: desk, to: [me], minutes: 0);
+    final fresh = h(2, subject: subj, from: desk, to: [me], minutes: 60 * day);
+    final reply = h(3, subject: subj, from: me, to: [desk], irt: '<m2@example.test>', refs: ['<m2@example.test>'], minutes: 60 * day + 30);
+    final update = h(4, subject: subj, from: desk, to: [me], minutes: 61 * day);
+    final threads = buildThreads([old, fresh, reply, update], ownAddresses: {me});
+    expect(threads.map(uids).toList(), [[2, 3, 4], [1]]);
+  });
+
   test('normalizeSubject strips reply/forward prefixes and list tags', () {
     expect(normalizeSubject('Re: Hello'), 'hello');
     expect(normalizeSubject('RE: FW: Fwd: AW: Hello  world '), 'hello world');
