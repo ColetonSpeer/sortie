@@ -52,6 +52,11 @@ bool isReplyOrForward(String subject) => _replyPrefix.hasMatch(subject);
 /// whitespace. Empty when nothing meaningful is left.
 String normalizeSubject(String s) => s.replaceAll(_prefix, '').trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
 
+/// Key for the subject fallback: [normalizeSubject] with punctuation
+/// ignored, so "Diagnostics - Ticket" and "Diagnostics, Ticket" (a client
+/// or person retyping the subject) are the same conversation.
+String _subjectKey(String s) => normalizeSubject(s).replaceAll(RegExp(r'[^\p{L}\p{N}]+', unicode: true), ' ').trim();
+
 /// `<Abc@x>` / ` abc@X ` -> `abc@x`. Empty when there is no id. A
 /// Message-ID never contains whitespace, so any inside (a header folded in
 /// the middle of the id by a careless client) is dropped rather than kept.
@@ -139,8 +144,8 @@ class _UnionFind {
 /// 1. Messages are joined through every Message-ID they mention (their own,
 ///    In-Reply-To, References), so partial chains and missing intermediate
 ///    messages still end up in one thread.
-/// 2. A message whose headers connected it to nothing (none present, or all
-///    pointing at messages not in the list) joins an existing thread when its
+/// 2. A message whose own headers point at nothing in the list (none
+///    present, or all naming messages not in the list) joins an existing thread when its
 ///    normalized subject is non-empty and equal, and it shares a participant
 ///    with that thread. Addresses in [ownAddresses] (the user's own) do not
 ///    count as shared, otherwise every mail addressed to the user would match.
@@ -158,7 +163,11 @@ List<MessageThread> buildThreads(List<MessageHeader> msgs, {Set<String> ownAddre
 
   final uf = _UnionFind();
   final known = <String>{for (final h in sorted) nodeOf(h)};
-  final connected = <String>{}; // message nodes whose headers hit a known message
+  // Message nodes whose own headers point at a message in the list. Being
+  // replied to does not count: a ticket system that sends every update with
+  // no In-Reply-To / References starts a new chain each time, and the user's
+  // reply to each one must not shut it out of the subject fallback.
+  final linked = <String>{};
   for (final h in sorted) {
     final me = nodeOf(h);
     uf.find(me);
@@ -166,10 +175,7 @@ List<MessageThread> buildThreads(List<MessageHeader> msgs, {Set<String> ownAddre
       final node = 'id:$r';
       if (node == me) continue;
       uf.union(me, node);
-      if (known.contains(node)) {
-        connected.add(me);
-        connected.add(node);
-      }
+      if (known.contains(node)) linked.add(me);
     }
   }
 
@@ -183,11 +189,11 @@ List<MessageThread> buildThreads(List<MessageHeader> msgs, {Set<String> ownAddre
   final participantsOf = <MessageHeader, Set<String>>{for (final h in sorted) h: _participantsOf(h)};
   for (final h in sorted) {
     final me = nodeOf(h);
-    final subj = normalizeSubject(h.subject);
+    final subj = _subjectKey(h.subject);
     if (subj.isEmpty) continue;
     final index = bySubject.putIfAbsent(subj, () => {});
     final shared = participantsOf[h]!.where((p) => !own.contains(p)).toList();
-    if (!connected.contains(me) && isReplyOrForward(h.subject)) {
+    if (!linked.contains(me) && isReplyOrForward(h.subject)) {
       for (final p in shared) {
         final other = index[p];
         if (other == null || uf.find(other.$1) == uf.find(me)) continue;

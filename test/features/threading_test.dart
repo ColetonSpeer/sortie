@@ -147,6 +147,22 @@ void main() {
     });
   });
 
+  test('ticket updates sent with no reply headers stay in the conversation they belong to', () {
+    const me = 'me@example.test';
+    const desk = 'support@desk.test';
+    const subj = 'RE: Cloud Plugin + IP Diagnostics - Ticket Update [ID:0315757]';
+    // Each update arrives header-less; the user answers each one, and one
+    // answer went out with the dash retyped as a comma.
+    final u1 = h(1, subject: subj, from: desk, to: [me], minutes: 0);
+    final r1 = h(2, subject: 'RE: Cloud Plugin + IP Diagnostics, Ticket Update [ID:0315757]', from: me, to: [desk], irt: '<m1@example.test>', refs: ['<m1@example.test>'], minutes: 20);
+    final u2 = h(3, subject: subj, from: desk, to: [me], minutes: 40);
+    final r2 = h(4, subject: subj, from: me, to: [desk], irt: '<m3@example.test>', refs: ['<m3@example.test>'], minutes: 60);
+    final u3 = h(5, subject: subj, from: desk, to: [me], minutes: 80);
+    final threads = buildThreads([u1, r1, u2, r2, u3], ownAddresses: {me});
+    expect(threads, hasLength(1));
+    expect(uids(threads.single), [1, 2, 3, 4, 5]);
+  });
+
   test('normalizeSubject strips reply/forward prefixes and list tags', () {
     expect(normalizeSubject('Re: Hello'), 'hello');
     expect(normalizeSubject('RE: FW: Fwd: AW: Hello  world '), 'hello world');

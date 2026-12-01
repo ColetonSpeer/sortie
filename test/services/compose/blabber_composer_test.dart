@@ -70,6 +70,16 @@ void main() {
       expect(fake.requests.length, 3, reason: 'an empty transcript never reaches the model');
     });
 
+    test('a reply keeps its subject character for character, dashes included', () async {
+      const subj = 'RE: Cloud Plugin + IP Diagnostics - IS Ticket Update [ID:0315757]';
+      for (final answer in [subj, 'RE: Cloud Plugin + IP Diagnostics, IS Ticket Update [ID:0315757]', '']) {
+        final fake = FakeAiProvider()..script = (req) => {'subject': answer, 'body': 'Thanks.', 'notes': <String>[]};
+        final c = AiBlabberComposer(provider: () => fake, settings: FakeSettingsRepository());
+        final out = await c.compose(const BlabberRequest(transcript: 'say thanks', currentSubject: subj, isReply: true));
+        expect(out.subject, subj);
+      }
+    });
+
     test('dashes in the model answer are scrubbed', () async {
       final fake = FakeAiProvider()..script = (req) => {'subject': 'Visit — Thursday', 'body': 'I can come Thursday — afternoon works best.', 'notes': <String>[]};
       final c = AiBlabberComposer(provider: () => fake, settings: FakeSettingsRepository());
